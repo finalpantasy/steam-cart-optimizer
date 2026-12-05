@@ -1,0 +1,20 @@
+const {test}=require('node:test');const assert=require('node:assert/strict');require('../src/common.js');const S=global.SCO;const L=require('../src/library.js');require('../src/providers.js');
+const settings={...S.defaults,country:'US',currency:'USD'};const item=(id,type,name,parent)=>({appid:id,success:1,type,name,related_items:parent?{parent_appid:parent}:undefined,best_purchase_option:{formatted_final_price:'$4.99',discount_pct:50}});
+test('metadata normalization distinguishes games, DLC, and soundtracks and rejects invalid entries',()=>{assert.equal(L.normalize(item(1,0,'Game')).type,0);assert.equal(L.normalize(item(2,4,'DLC',1)).parent,1);assert.equal(L.normalize(item(3,11,'Soundtrack',1)).type,11);assert.equal(L.normalize({appid:3,success:2,name:'Unavailable'}),null);assert.equal(L.normalize({appid:4,success:1,name:'Default Game'}).type,0);});
+test('DLC catalog merges known owned delisted DLC and handles metadata failures',async()=>{S.json=async url=>{const u=new URL(url);if(u.pathname.includes('appdetails'))return {1:{success:true,data:{dlc:[2,3,4]}}};return {response:{store_items:[item(2,4,'Expansion',1),item(3,11,'Soundtrack',1),item(5,4,'Delisted DLC',1)]}};};const r=await L.getDlc({id:1},settings,[{id:5,parent:1,type:4}],()=>{});assert.deepEqual(r.rows.map(x=>x.id).sort(),[2,3,4,5]);assert.equal(r.rows.find(x=>x.id===4).unavailable,true);assert.equal(r.catalogOK,true);});
+test('Steam metadata requests are batched, exact IDs only',async()=>{let sizes=[];S.json=async url=>{const ids=JSON.parse(new URL(url).searchParams.get('input_json')).ids.map(x=>x.appid);sizes.push(ids.length);return {response:{store_items:[...ids.map(id=>item(id,0,'Game '+id)),item(999999,0,'Unrequested')]}};};const ids=Array.from({length:95},(_,i)=>1000+i);const r=await L.loadMetadata(ids,settings);assert.equal(r.items.length,95);assert.equal(r.unresolved.length,0);assert.equal(sizes.length,3);assert.ok(sizes.every(n=>n<=40));});
+test('CheapShark exact ID and store validation; quote remains indicative',async()=>{const c=new S.Catalog(settings,{apps:[],packages:[],known:true});S.json=async url=>url.includes('/stores')?[{storeID:'1',storeName:'Steam',isActive:1},{storeID:'2',storeName:'Example store',isActive:1}]:[{steamAppID:'42',salePrice:'2.50',storeID:'2',dealID:'A%3D',title:'Map'},{steamAppID:'43',salePrice:'1.00',storeID:'2',dealID:'B'},{steamAppID:'42',salePrice:'2.00',storeID:'1',dealID:'C'}];await c.addCheapShark([42]);assert.equal(c.offers.length,1);assert.equal(c.offers[0].price,250);assert.equal(c.offers[0].indicative,true);assert.equal(c.offers[0].url,'https://www.cheapshark.com/redirect?dealID=A%3D');});
+test('SuperDuperBundle separates keyshops, Steam DRM, region and fees',async()=>{const c=new S.Catalog({...settings,keyFeePct:10,keyFeeFlat:1},{apps:[],packages:[],known:true});const checked_at=new Date().toISOString();S.json=async()=>({results:[{steam_app_id:42,currency:'USD',name:'Map',url:'https://superduperbundle.com/game/map/',offers:[{store:'seller',store_name:'Seller',store_type:'marketplace',drm:'Steam',price:5,region:'Global',checked_at},{store:'wrong',store_name:'Wrong',store_type:'official',drm:'GOG',price:1,region:'Global',checked_at},{store:'europe',store_name:'Europe',store_type:'official',drm:'Steam',price:2,region:'EU',checked_at}]}]});await c.addSuperDuper([42]);assert.equal(c.offers.length,1);assert.equal(c.offers[0].source,'keyshop');assert.equal(c.offers[0].price,650);assert.equal(c.offers[0].indicative,true);});
+
+test('no-key scans call the public providers and skip providers with saved API keys',async()=>{
+  const catalog=new S.Catalog({...settings,mode:'keyfree',itadKey:'fixture',ggKey:'fixture'}, {apps:[],packages:[],known:true});
+  catalog.discover=async()=>({targets:[42],unknown:[]});
+  const called=[];
+  for(const method of ['addCheapShark','addSuperDuper','addITAD','addGG']) catalog[method]=async()=>{called.push(method);};
+  const originalLocal=S.local;
+  S.local=async(_key,fallback)=>fallback;
+  try{
+    await catalog.run(['app/42']);
+    assert.deepEqual(called,['addCheapShark','addSuperDuper']);
+  }finally{S.local=originalLocal;}
+});

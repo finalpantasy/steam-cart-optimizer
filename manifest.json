@@ -1,0 +1,44 @@
+{
+  "manifest_version": 3,
+  "name": "Steam Cart Optimizer",
+  "version": "0.2.1",
+  "description": "Steam-native library and DLC browser, purchase list, bundle optimizer, retailer deals and coupons.",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://store.steampowered.com/*",
+    "https://api.steampowered.com/*",
+    "https://api.isthereanydeal.com/*",
+    "https://api.gg.deals/*",
+    "https://www.cheapshark.com/*",
+    "https://superduperbundle.com/*"
+  ],
+  "background": {
+    "service_worker": "src/background.js"
+  },
+  "action": {
+    "default_title": "Open Steam Cart Optimizer",
+    "default_icon": "icons/48.png"
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://store.steampowered.com/*"
+      ],
+      "js": [
+        "src/common.js",
+        "src/solver.js",
+        "src/providers.js",
+        "src/ui.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "options_page": "planner.html"
+}
