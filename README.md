@@ -1,6 +1,6 @@
 # Steam Cart Optimizer
 
-**Version 0.2.1 · Chromium Manifest V3 · early-access source release**
+**Version 0.2.2 · Chromium Manifest V3 · early-access source release**
 
 A local, dependency-free extension for Chrome, Edge, and Vivaldi that browses your Steam library and plans purchases across Steam packages, ownership-aware bundles, and optional external retailers. It does not make purchases or activate keys automatically.
 
@@ -39,7 +39,7 @@ The no-key retailer mode is available in US/USD. [CheapShark](https://www.cheaps
 - **Coupons:** account-specific Steam coupon lookup; applicable authorized-retailer voucher codes with reported voucher-adjusted prices through ITAD; coupon copy buttons; GG.deals live voucher directory; verified manual deal/coupon entries. Codes returned in retailer quotes are not deducted a second time. Steam coupons are generally automatically applied by Steam, and their uncertain value is not used to inflate projected savings.
 - **Third parties:** optional IsThereAnyDeal and GG.deals API integrations; Steam DRM filtering for ITAD; GG.deals retail/keyshop summary quotes; active external bundle tiers; historical lows; configurable estimated keyshop fees; region and currency settings; retailer links preserving source attribution. GG.deals aggregates and external bundle estimates appear in separate estimated plans, explicitly marked as requiring verification.
 
-In **My Library**, use **Include DLC titles** and **Exclude DLC titles** to filter the current game's DLC. Separate phrases with commas. **Hide paint jobs** adds a reusable exclusion, and **Select visible missing** respects both filters.
+In **My Library**, use **Include DLC titles** and **Exclude DLC titles** to filter the current game's DLC. Separate phrases with commas, or pick a title from the game's suggestions. **Select visible missing** respects both filters. Open **Saved filters** to name and save your rules and reuse them on another game. Filters apply to the current game until you choose them elsewhere.
 
 ## Enable retailer comparison and coupon lookup
 

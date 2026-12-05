@@ -16,7 +16,7 @@ with sync_playwright() as p:
             svg=f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 360"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="hsl({hue},35%,42%)"/><stop offset="1" stop-color="#111b2a"/></linearGradient></defs><rect width="760" height="360" fill="url(#g)"/><circle cx="575" cy="85" r="63" fill="#fff" opacity=".12"/><path d="M0 240L180 110L295 220L440 90L600 210L760 110V360H0Z" fill="#0c1c2a" opacity=".65"/><path d="M0 270L230 175L350 245L510 160L760 265V360H0Z" fill="#304456"/><path d="M275 360L410 240L445 240L540 360Z" fill="#151d26"/><path d="M403 360L425 265" stroke="#e4ca84" stroke-width="5" stroke-dasharray="20 14"/><text x="30" y="55" font-size="28" font-family="Arial" fill="#fff" font-weight="700">{name.upper()}</text></svg>'''
             route.fulfill(status=200,content_type='image/svg+xml',body=svg)
         page.route('https://cdn.cloudflare.steamstatic.com/**',art);page.route('https://shared.fastly.steamstatic.com/**',art)
-        page.evaluate('''() => {const db={ownershipSnapshot:{known:true,account:'76561198000000000',country:'US',apps:[1,2,3,4,5,6,7,11,16,21],packages:[111],wishlist:[],time:Date.now()},plannerRefs:['app/22'],productNames:{'app/22':'Pacific Highway – Pacific North'}};const listeners=[];globalThis.chrome={storage:{onChanged:{addListener:f=>listeners.push(f)},local:{get:async k=>({[k]:db[k]}),set:async o=>{const changes={};for(const k in o){changes[k]={oldValue:db[k],newValue:o[k]};db[k]=o[k];}for(const f of listeners)f(changes,'local');},remove:async k=>delete db[k]}},runtime:{sendMessage:async()=>({ok:true})}};}''')
+        page.evaluate('''() => {const db={ownershipSnapshot:{known:true,account:'76561198000000000',country:'US',apps:[1,2,3,4,5,6,7,11,16,21],packages:[111],wishlist:[],time:Date.now()},plannerRefs:['app/22'],productNames:{'app/22':'Pacific Highway – Pacific North'},dlcExcludedTitles:'Coastal'};const listeners=[];globalThis.chrome={storage:{onChanged:{addListener:f=>listeners.push(f)},local:{get:async k=>({[k]:db[k]}),set:async o=>{const changes={};for(const k in o){changes[k]={oldValue:db[k],newValue:o[k]};db[k]=o[k];}for(const f of listeners)f(changes,'local');},remove:async k=>delete db[k]}},runtime:{sendMessage:async()=>({ok:true})}};}''')
         for f in ['common.js','solver.js','providers.js','library.js','library-ui.js']:page.add_script_tag(path=str(ROOT/'src'/f))
         page.evaluate('''(names) => {const parent=id=>id>=21?2:id>=11?1:null;const title=id=>parent(id)?names[parent(id)]+' – '+names[id]:names[id];SCO.fetch=async u=>{const url=new URL(u),path=url.pathname,app=Number(url.searchParams.get('appids')),pkg=Number(url.searchParams.get('packageids'));
         if(path.includes('GetItems')){const ids=JSON.parse(url.searchParams.get('input_json')).ids.map(x=>x.appid);return JSON.stringify({response:{store_items:ids.map(id=>({appid:id,success:1,name:title(id),type:parent(id)?4:0,related_items:{parent_appid:parent(id)},best_purchase_option:{formatted_final_price:id===12?'$9.99':'$14.99',discount_pct:id===12?50:0}}))}});}
@@ -28,6 +28,8 @@ with sync_playwright() as p:
         page.get_by_role('heading',name='Steam Cart Optimizer',exact=True).wait_for(timeout=5000)
         page.locator('.lib-game').filter(has_text='Northern Freight').click()
         page.get_by_role('button',name='Missing (5)',exact=True).wait_for(timeout=5000)
+        assert page.get_by_role('button',name='Hide paint jobs').count()==0, 'a game-specific button is still in the library'
+        assert page.locator('#sco-dlc-include-suggestions option[value="Australian Paint Jobs Pack"]').count()==1
         scroller=page.locator('.lib-dlcs')
         scroller.evaluate("element => { element.style.maxHeight='120px'; }")
         cargo=page.get_by_role('checkbox',name='Select Northern Freight – Industrial Cargo',exact=True)
@@ -46,16 +48,22 @@ with sync_playwright() as p:
         include.fill('Baltic, paint')
         assert scroller.locator('.lib-dlc').count()==2
         assert page.locator('#sco-dlc-include-suggestions option').count()>0
-        hide=page.get_by_role('button',name='Hide paint jobs')
-        hide.click()
+        exclude.fill('paint job')
         assert scroller.locator('.lib-dlc').count()==1
         page.get_by_role('button',name='Select visible missing',exact=True).click()
         assert page.get_by_role('checkbox',name='Select Northern Freight – Baltic Routes',exact=True).is_checked()
-        hide.click()
         include.fill('')
         exclude.fill('paint job, nordic')
         assert scroller.locator('.lib-dlc').count()==3
-        exclude.fill('')
+        page.get_by_text('Saved filters',exact=True).click()
+        presets=page.get_by_label('Saved DLC filters',exact=True)
+        assert presets.locator('option').filter(has_text='Imported exclusions').count()==1
+        page.get_by_label('Filter name',exact=True).fill('Skip cosmetics and Nordic')
+        page.get_by_role('button',name='Save filter',exact=True).click()
+        presets.locator('option').filter(has_text='Skip cosmetics and Nordic').wait_for(state='attached',timeout=5000)
+        stored=page.evaluate("async () => (await chrome.storage.local.get('dlcFilterPresets')).dlcFilterPresets")
+        assert {'name':'Skip cosmetics and Nordic','include':'','exclude':'paint job, nordic'} in stored
+        page.get_by_role('button',name='Clear title filters',exact=True).click()
         page.get_by_role('checkbox',name='Select Northern Freight – Coastal Cargo',exact=True).check()
         assert page.get_by_role('checkbox',name='Select Northern Freight – Baltic Routes',exact=True).is_checked()
         page.get_by_role('button',name='Owned (2)',exact=True).click()
@@ -65,6 +73,11 @@ with sync_playwright() as p:
         assert page.locator('.lib-game').filter(has_text='Pacific Highway').count()==1
         page.locator('.lib-game').filter(has_text='Pacific Highway').click()
         page.get_by_role('button',name='Missing (2)',exact=True).wait_for(timeout=5000)
+        assert exclude.input_value()==''
+        assert page.locator('#sco-dlc-include-suggestions option[value="Australian Paint Jobs Pack"]').count()==0
+        page.get_by_text('Saved filters',exact=True).click()
+        presets.select_option(label='Skip cosmetics and Nordic')
+        assert exclude.input_value()=='paint job, nordic'
         assert page.get_by_role('checkbox',name='Select Pacific Highway – Pacific North',exact=True).is_checked()
         page.get_by_placeholder('Search your games…').fill('')
         page.locator('.lib-game').filter(has_text='Northern Freight').click()
@@ -99,5 +112,5 @@ with sync_playwright() as p:
         estimate=page.locator('.stat').filter(has_text='No-key retailers')
         estimate.get_by_text('$15.00',exact=True).wait_for(timeout=8000)
         assert not errors,errors
-        print('PASS: DLC scroll and keyboard focus, include/exclude filters, paint-job filter, filtered bulk selection, cross-game list, $22 Steam plan, and $15 no-key estimate.')
+        print('PASS: DLC scroll, custom title filters, saved filter reuse across games, legacy exclusions, filtered bulk selection, and both purchase plans.')
     finally:browser.close()
